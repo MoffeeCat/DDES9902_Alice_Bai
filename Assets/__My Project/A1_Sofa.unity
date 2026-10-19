@@ -9573,6 +9573,10 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8597702271325837854, guid: e729b896a7542aa40bb2d8d522173c36, type: 3}
+      propertyPath: m_text
+      value: Drag Left/Right
+      objectReference: {fileID: 0}
+    - target: {fileID: 8597702271325837854, guid: e729b896a7542aa40bb2d8d522173c36, type: 3}
       propertyPath: m_fontSize
       value: 10
       objectReference: {fileID: 0}
@@ -13160,10 +13164,7 @@ PrefabInstance:
     m_RemovedComponents: []
     m_RemovedGameObjects: []
     m_AddedGameObjects: []
-    m_AddedComponents:
-    - targetCorrespondingSourceObject: {fileID: 8657581928870634001, guid: 815976abe225a8b45bd181f927c9c927, type: 3}
-      insertIndex: -1
-      addedObject: {fileID: 0}
+    m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 815976abe225a8b45bd181f927c9c927, type: 3}
 --- !u!224 &1499685715 stripped
 RectTransform:
