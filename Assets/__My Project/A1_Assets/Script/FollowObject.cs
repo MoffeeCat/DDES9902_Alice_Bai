@@ -1,3 +1,4 @@
+
 using UnityEngine;
 
 public class FollowObject : MonoBehaviour
@@ -22,6 +23,9 @@ public class FollowObject : MonoBehaviour
     [Header("Offset")]
     public Vector3 offset = Vector3.zero;
 
+    [Header("Minimum Height")]
+    public bool useMinimumY = false;
+
     private Vector3 startPosition;
 
     void Start()
@@ -29,13 +33,12 @@ public class FollowObject : MonoBehaviour
         startPosition = transform.position;
     }
 
-    void Update()
+    void LateUpdate()
     {
         if (target == null)
             return;
 
         Vector3 targetPosition = GetTargetPosition();
-
         Vector3 newPosition = transform.position;
 
         newPosition.x = followX
@@ -49,6 +52,15 @@ public class FollowObject : MonoBehaviour
         newPosition.z = followZ
             ? targetPosition.z + offset.z
             : startPosition.z;
+
+        // Prevent the object from going below its starting height
+        if (useMinimumY && followY)
+        {
+            newPosition.y = Mathf.Max(
+                startPosition.y,
+                newPosition.y
+            );
+        }
 
         transform.position = newPosition;
     }
@@ -64,9 +76,7 @@ public class FollowObject : MonoBehaviour
             target.GetComponentsInChildren<Renderer>(true);
 
         if (renderers.Length == 0)
-        {
             return target.position;
-        }
 
         Bounds bounds = renderers[0].bounds;
 

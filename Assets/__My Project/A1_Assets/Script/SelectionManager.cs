@@ -1,6 +1,8 @@
-using UnityEngine;
 
-public class SelectionRevealManager : MonoBehaviour
+using UnityEngine;
+using TMPro;
+
+public class SelectionManager : MonoBehaviour
 {
     public enum AlignmentMode
     {
@@ -26,6 +28,18 @@ public class SelectionRevealManager : MonoBehaviour
     public bool alignOnReveal = false;
     public AlignmentMode alignmentMode = AlignmentMode.CenterXZ_BottomY;
 
+    [Header("Measurement Display")]
+    public TMP_Text measurementValueText;
+
+    public string defaultMeasurementText = "—";
+
+    public string[] measurementLabels =
+    {
+        "180 cm",
+        "200 cm",
+        "240 cm"
+    };
+
     private int selectedIndex = -1;
 
 
@@ -37,12 +51,20 @@ public class SelectionRevealManager : MonoBehaviour
         {
             estimateTransparentObject.gameObject.SetActive(false);
         }
+
+        ResetMeasurementDisplay();
     }
 
 
+    // =========================
+    // SELECTION
+    // =========================
+
     public void SelectOption(int index)
     {
-        if (index < 0 || index >= actualObjects.Length)
+        if (actualObjects == null ||
+            index < 0 ||
+            index >= actualObjects.Length)
         {
             Debug.LogWarning("Selected index is out of range.");
             return;
@@ -50,9 +72,47 @@ public class SelectionRevealManager : MonoBehaviour
 
         selectedIndex = index;
 
+        UpdateMeasurementDisplay();
+
         Debug.Log("Selected option: " + index);
     }
 
+
+    // =========================
+    // MEASUREMENT DISPLAY
+    // =========================
+
+    void UpdateMeasurementDisplay()
+    {
+        if (measurementValueText == null)
+            return;
+
+        if (measurementLabels == null ||
+            selectedIndex < 0 ||
+            selectedIndex >= measurementLabels.Length)
+        {
+            measurementValueText.text = defaultMeasurementText;
+            return;
+        }
+
+        measurementValueText.text =
+            measurementLabels[selectedIndex];
+    }
+
+
+    void ResetMeasurementDisplay()
+    {
+        if (measurementValueText != null)
+        {
+            measurementValueText.text =
+                defaultMeasurementText;
+        }
+    }
+
+
+    // =========================
+    // REVEAL
+    // =========================
 
     public void RevealSelected()
     {
@@ -71,15 +131,17 @@ public class SelectionRevealManager : MonoBehaviour
     }
 
 
+    // =========================
+    // DISPLAY MODES
+    // =========================
+
     public void ShowEstimateOnly()
     {
-        // Show normal estimate
         if (estimateObject != null)
         {
             estimateObject.gameObject.SetActive(true);
         }
 
-        // Hide transparent estimate
         if (estimateTransparentObject != null)
         {
             estimateTransparentObject.gameObject.SetActive(false);
@@ -94,7 +156,6 @@ public class SelectionRevealManager : MonoBehaviour
         if (!HasValidSelection())
             return;
 
-        // Hide both estimate versions
         if (estimateObject != null)
         {
             estimateObject.gameObject.SetActive(false);
@@ -127,14 +188,11 @@ public class SelectionRevealManager : MonoBehaviour
         if (!HasValidSelection())
             return;
 
-        // Hide normal estimate
         if (estimateObject != null)
         {
             estimateObject.gameObject.SetActive(false);
         }
 
-        // Copy current estimate transform
-        // to transparent estimate
         if (estimateTransparentObject != null &&
             estimateObject != null)
         {
@@ -152,7 +210,6 @@ public class SelectionRevealManager : MonoBehaviour
 
         HideAllActualObjects();
 
-        // Show selected transparent actual
         if (actualTransparentObjects != null &&
             selectedIndex < actualTransparentObjects.Length)
         {
@@ -165,14 +222,16 @@ public class SelectionRevealManager : MonoBehaviour
 
                 if (alignOnReveal)
                 {
-                    AlignActualObject(
-                        transparentActual
-                    );
+                    AlignActualObject(transparentActual);
                 }
             }
         }
     }
 
+
+    // =========================
+    // OBJECT VISIBILITY
+    // =========================
 
     public void HideAllActualObjects()
     {
@@ -202,11 +261,16 @@ public class SelectionRevealManager : MonoBehaviour
 
     bool HasValidSelection()
     {
-        return selectedIndex >= 0 &&
+        return actualObjects != null &&
+               selectedIndex >= 0 &&
                selectedIndex < actualObjects.Length &&
                actualObjects[selectedIndex] != null;
     }
 
+
+    // =========================
+    // ALIGNMENT
+    // =========================
 
     void AlignActualObject(GameObject actualObject)
     {
@@ -218,15 +282,10 @@ public class SelectionRevealManager : MonoBehaviour
         }
 
         Bounds estimateBounds =
-            GetObjectBounds(
-                estimateObject.gameObject
-            );
+            GetObjectBounds(estimateObject.gameObject);
 
         Bounds actualBounds =
-            GetObjectBounds(
-                actualObject
-            );
-
+            GetObjectBounds(actualObject);
 
         if (alignmentMode == AlignmentMode.Center)
         {
@@ -234,15 +293,11 @@ public class SelectionRevealManager : MonoBehaviour
                 estimateBounds.center -
                 actualBounds.center;
 
-            actualObject.transform.position +=
-                difference;
+            actualObject.transform.position += difference;
         }
-
-
         else if (
             alignmentMode ==
-            AlignmentMode.CenterXZ_BottomY
-        )
+            AlignmentMode.CenterXZ_BottomY)
         {
             Vector3 difference =
                 new Vector3(
@@ -256,8 +311,7 @@ public class SelectionRevealManager : MonoBehaviour
                     actualBounds.center.z
                 );
 
-            actualObject.transform.position +=
-                difference;
+            actualObject.transform.position += difference;
         }
     }
 
@@ -275,16 +329,11 @@ public class SelectionRevealManager : MonoBehaviour
             );
         }
 
-        Bounds bounds =
-            renderers[0].bounds;
+        Bounds bounds = renderers[0].bounds;
 
-        for (int i = 1;
-             i < renderers.Length;
-             i++)
+        for (int i = 1; i < renderers.Length; i++)
         {
-            bounds.Encapsulate(
-                renderers[i].bounds
-            );
+            bounds.Encapsulate(renderers[i].bounds);
         }
 
         return bounds;

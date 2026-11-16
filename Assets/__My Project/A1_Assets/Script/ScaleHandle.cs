@@ -1,5 +1,6 @@
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.XR;
 
 public class ScaleHandle : MonoBehaviour
 {
@@ -11,42 +12,84 @@ public class ScaleHandle : MonoBehaviour
     public GameObject glowShell;
     public Renderer handleRenderer;
 
+
+    [Header("Input")]
+    public bool enableMouseInput = true;
+
+
+    [Header("XR Controller Input")]
+    public bool enableXRInput = false;
+
+    [Tooltip("Drag Right Controller > EZPZ XR Remote - R > Laser Pointer here.")]
+    public Transform xrRayOrigin;
+
+    public float xrRayDistance = 20f;
+    public LayerMask xrRaycastMask = ~0;
+
+    [Tooltip("Trigger threshold used for XR interaction.")]
+    public float xrTriggerThreshold = 0.1f;
+
+
     [Header("First Drag Complete")]
     public GameObject showAfterFirstDrag;
     public bool showOnlyOnce = true;
+
 
     [Header("Materials")]
     public Material normalMaterial;
     public Material hoverMaterial;
     public Material grabbedMaterial;
 
+
     [Header("Handle Movement Axes")]
     public bool moveX = false;
     public bool moveY = true;
     public bool moveZ = true;
+
 
     [Header("Object Scale Axes")]
     public bool scaleX = true;
     public bool scaleY = true;
     public bool scaleZ = true;
 
+
     [Header("Position Lock")]
     public bool keepBottomFixed = true;
+
 
     [Header("Handle Follow")]
     public bool followTargetEdge = true;
 
+
     [Header("Scale Range")]
     public float maxScaleMultiplier = 5f;
 
-    [Tooltip("How far the mouse needs to drag to reach maximum scale.")]
+    [Tooltip("How far the pointer needs to drag to reach maximum scale.")]
     public float maxDragDistance = 0.8f;
+
 
     [Header("Grab Feedback")]
     public float grabbedScaleMultiplier = 1.12f;
 
+
+    // -------------------------------------------------------
+    // PRIVATE VARIABLES
+    // -------------------------------------------------------
+
+    private enum DragSource
+    {
+        None,
+        Mouse,
+        XR
+    }
+
+    private DragSource dragSource = DragSource.None;
+
     private bool dragging = false;
-    private bool hovering = false;
+
+    private bool mouseHovering = false;
+    private bool xrHovering = false;
+
     private bool hasDragged = false;
     private bool firstDragActionTriggered = false;
 
@@ -70,6 +113,14 @@ public class ScaleHandle : MonoBehaviour
     private bool usePositiveY;
     private bool usePositiveZ;
 
+    private UnityEngine.XR.InputDevice rightController;
+
+    private bool previousXRTriggerPressed = false;
+
+
+    // -------------------------------------------------------
+    // START
+    // -------------------------------------------------------
 
     void Start()
     {
@@ -83,156 +134,449 @@ public class ScaleHandle : MonoBehaviour
             showAfterFirstDrag.SetActive(false);
 
         SetNormalVisual();
+
+        FindRightController();
     }
 
 
+    // -------------------------------------------------------
+    // UPDATE
+    // -------------------------------------------------------
+
     void Update()
     {
-        if (Mouse.current == null ||
-            playerCamera == null)
-            return;
+        mouseHovering = false;
+        xrHovering = false;
 
-        Vector2 mousePosition =
-            Mouse.current.position.ReadValue();
 
-        Ray ray =
-            playerCamera.ScreenPointToRay(mousePosition);
+        // ---------------------------------------------------
+        // XR TRIGGER STATE
+        // ---------------------------------------------------
 
-        hovering = false;
+        bool xrTriggerPressed = false;
+        bool xrTriggerPressedThisFrame = false;
+        bool xrTriggerReleasedThisFrame = false;
 
-        if (Physics.Raycast(ray, out RaycastHit hit))
+        if (enableXRInput)
+        {
+            xrTriggerPressed = GetXRTriggerPressed();
+
+            xrTriggerPressedThisFrame =
+                xrTriggerPressed &&
+                !previousXRTriggerPressed;
+
+            xrTriggerReleasedThisFrame =
+                !xrTriggerPressed &&
+                previousXRTriggerPressed;
+        }
+
+
+        // ---------------------------------------------------
+        // BUILD RAYS
+        // ---------------------------------------------------
+
+        Ray mouseRay = new Ray();
+        Ray xrRay = new Ray();
+
+        bool hasMouseRay = false;
+        bool hasXRRay = false;
+
+
+        // ---------------------------------------------------
+        // MOUSE RAY
+        // ---------------------------------------------------
+
+        if (enableMouseInput &&
+            Mouse.current != null &&
+            playerCamera != null)
+        {
+            Vector2 mousePosition =
+                Mouse.current.position.ReadValue();
+
+            mouseRay =
+                playerCamera.ScreenPointToRay(mousePosition);
+
+            hasMouseRay = true;
+
+            if (!dragging)
+            {
+                mouseHovering =
+                    IsRayHoveringHandle(
+                        mouseRay,
+                        Mathf.Infinity,
+                        ~0
+                    );
+            }
+        }
+
+
+        // ---------------------------------------------------
+        // XR RAY
+        // ---------------------------------------------------
+
+        if (enableXRInput &&
+            xrRayOrigin != null)
+        {
+            xrRay =
+                new Ray(
+                    xrRayOrigin.position,
+                    xrRayOrigin.forward
+                );
+
+            hasXRRay = true;
+
+            if (!dragging)
+            {
+                xrHovering =
+                    IsRayHoveringHandle(
+                        xrRay,
+                        xrRayDistance,
+                        xrRaycastMask
+                    );
+            }
+        }
+
+
+        // ---------------------------------------------------
+        // START DRAG
+        // ---------------------------------------------------
+
+        if (!dragging)
+        {
+            // Mouse
+            if (mouseHovering &&
+                hasMouseRay &&
+                Mouse.current != null &&
+                Mouse.current.leftButton.wasPressedThisFrame)
+            {
+                BeginDrag(
+                    DragSource.Mouse,
+                    mouseRay
+                );
+            }
+
+            // XR
+            else if (xrHovering &&
+                     hasXRRay &&
+                     xrTriggerPressedThisFrame)
+            {
+                BeginDrag(
+                    DragSource.XR,
+                    xrRay
+                );
+            }
+        }
+
+
+        // ---------------------------------------------------
+        // MOUSE DRAGGING
+        // ---------------------------------------------------
+
+        if (dragging &&
+            dragSource == DragSource.Mouse &&
+            hasMouseRay &&
+            Mouse.current != null)
+        {
+            if (Mouse.current.leftButton.isPressed)
+            {
+                UpdateDrag(mouseRay);
+            }
+
+            if (Mouse.current.leftButton.wasReleasedThisFrame)
+            {
+                EndDrag();
+            }
+        }
+
+
+        // ---------------------------------------------------
+        // XR DRAGGING
+        // ---------------------------------------------------
+
+        if (dragging &&
+            dragSource == DragSource.XR &&
+            hasXRRay)
+        {
+            if (xrTriggerPressed)
+            {
+                UpdateDrag(xrRay);
+            }
+
+            if (xrTriggerReleasedThisFrame)
+            {
+                EndDrag();
+            }
+        }
+
+
+        // ---------------------------------------------------
+        // VISUAL FEEDBACK
+        // ---------------------------------------------------
+
+        if (dragging)
+        {
+            SetGrabbedVisual();
+        }
+        else if (mouseHovering || xrHovering)
+        {
+            SetHoverVisual();
+        }
+        else
+        {
+            SetNormalVisual();
+        }
+
+
+        previousXRTriggerPressed =
+            xrTriggerPressed;
+    }
+
+
+    // -------------------------------------------------------
+    // XR INPUT
+    // -------------------------------------------------------
+
+    void FindRightController()
+    {
+        rightController =
+            UnityEngine.XR.InputDevices.GetDeviceAtXRNode(
+                UnityEngine.XR.XRNode.RightHand
+            );
+    }
+
+
+    bool GetXRTriggerPressed()
+    {
+        if (!rightController.isValid)
+        {
+            FindRightController();
+        }
+
+        if (!rightController.isValid)
+            return false;
+
+
+        // Try digital trigger button first
+        if (rightController.TryGetFeatureValue(
+            UnityEngine.XR.CommonUsages.triggerButton,
+            out bool triggerButtonPressed))
+        {
+            if (triggerButtonPressed)
+                return true;
+        }
+
+
+        // Fallback to analogue trigger value
+        if (rightController.TryGetFeatureValue(
+            UnityEngine.XR.CommonUsages.trigger,
+            out float triggerValue))
+        {
+            return triggerValue >= xrTriggerThreshold;
+        }
+
+
+        return false;
+    }
+
+
+    // -------------------------------------------------------
+    // RAY HOVER
+    // -------------------------------------------------------
+
+    bool IsRayHoveringHandle(
+        Ray ray,
+        float distance,
+        LayerMask layerMask)
+    {
+        if (Physics.Raycast(
+            ray,
+            out RaycastHit hit,
+            distance,
+            layerMask))
         {
             if (hit.transform == transform ||
                 hit.transform.IsChildOf(transform))
             {
-                hovering = true;
+                return true;
             }
         }
 
-        // START DRAG
-        if (hovering &&
-            Mouse.current.leftButton.wasPressedThisFrame)
-        {
-            dragging = true;
-            hasDragged = true;
-
-            dragPlane = new Plane(
-                playerCamera.transform.forward,
-                transform.position
-            );
-        }
-
-        // DRAGGING
-        if (dragging &&
-            Mouse.current.leftButton.isPressed)
-        {
-            if (dragPlane.Raycast(ray, out float enter))
-            {
-                Vector3 pointerPosition =
-                    ray.GetPoint(enter);
-
-                Vector3 fromStart =
-                    pointerPosition -
-                    startHandlePosition;
-
-                float dragDistance =
-                    Vector3.Dot(
-                        fromStart,
-                        dragDirection
-                    );
-
-                dragDistance =
-                    Mathf.Clamp(
-                        dragDistance,
-                        0f,
-                        maxDragDistance
-                    );
-
-                ResizeTarget(dragDistance);
-            }
-        }
-
-        // STOP DRAG
-        if (dragging &&
-            Mouse.current.leftButton.wasReleasedThisFrame)
-        {
-            dragging = false;
-
-            if (showAfterFirstDrag != null)
-            {
-                if (!showOnlyOnce ||
-                    !firstDragActionTriggered)
-                {
-                    showAfterFirstDrag.SetActive(true);
-                    firstDragActionTriggered = true;
-                }
-            }
-        }
-
-        // VISUAL STATES
-        if (dragging)
-            SetGrabbedVisual();
-        else if (hovering)
-            SetHoverVisual();
-        else
-            SetNormalVisual();
+        return false;
     }
 
 
+    // -------------------------------------------------------
+    // DRAG START
+    // -------------------------------------------------------
+
+    void BeginDrag(
+        DragSource source,
+        Ray pointerRay)
+    {
+        dragging = true;
+        dragSource = source;
+        hasDragged = true;
+
+        Vector3 planeNormal;
+
+        if (playerCamera != null)
+        {
+            planeNormal =
+                playerCamera.transform.forward;
+        }
+        else
+        {
+            planeNormal =
+                -pointerRay.direction;
+        }
+
+        dragPlane =
+            new Plane(
+                planeNormal,
+                transform.position
+            );
+    }
+
+
+    // -------------------------------------------------------
+    // DRAG UPDATE
+    // -------------------------------------------------------
+
+    void UpdateDrag(Ray pointerRay)
+    {
+        if (dragPlane.Raycast(
+            pointerRay,
+            out float enter))
+        {
+            Vector3 pointerPosition =
+                pointerRay.GetPoint(enter);
+
+            Vector3 fromStart =
+                pointerPosition -
+                startHandlePosition;
+
+            float dragDistance =
+                Vector3.Dot(
+                    fromStart,
+                    dragDirection
+                );
+
+            dragDistance =
+                Mathf.Clamp(
+                    dragDistance,
+                    0f,
+                    maxDragDistance
+                );
+
+            ResizeTarget(dragDistance);
+        }
+    }
+
+
+    // -------------------------------------------------------
+    // DRAG END
+    // -------------------------------------------------------
+
+    void EndDrag()
+    {
+        dragging = false;
+        dragSource = DragSource.None;
+
+        if (showAfterFirstDrag != null)
+        {
+            if (!showOnlyOnce ||
+                !firstDragActionTriggered)
+            {
+                showAfterFirstDrag.SetActive(true);
+
+                firstDragActionTriggered = true;
+            }
+        }
+    }
+
+
+    // -------------------------------------------------------
+    // SAVE INITIAL STATE
+    // -------------------------------------------------------
+
     void SaveInitialState()
     {
-        startHandlePosition = transform.position;
+        startHandlePosition =
+            transform.position;
 
         if (targetObject != null)
         {
-            startObjectScale = targetObject.localScale;
-            startObjectPosition = targetObject.position;
+            startObjectScale =
+                targetObject.localScale;
 
-            Bounds bounds = GetTargetBounds();
+            startObjectPosition =
+                targetObject.position;
+
+            Bounds bounds =
+                GetTargetBounds();
 
             if (keepBottomFixed)
             {
-                fixedBottomY = bounds.min.y;
+                fixedBottomY =
+                    bounds.min.y;
             }
 
             if (followTargetEdge)
             {
                 usePositiveX =
-                    transform.position.x >= bounds.center.x;
+                    transform.position.x >=
+                    bounds.center.x;
 
                 usePositiveY =
-                    transform.position.y >= bounds.center.y;
+                    transform.position.y >=
+                    bounds.center.y;
 
                 usePositiveZ =
-                    transform.position.z >= bounds.center.z;
+                    transform.position.z >=
+                    bounds.center.z;
 
                 float edgeX =
-                    usePositiveX ? bounds.max.x : bounds.min.x;
+                    usePositiveX
+                        ? bounds.max.x
+                        : bounds.min.x;
 
                 float edgeY =
-                    usePositiveY ? bounds.max.y : bounds.min.y;
+                    usePositiveY
+                        ? bounds.max.y
+                        : bounds.min.y;
 
                 float edgeZ =
-                    usePositiveZ ? bounds.max.z : bounds.min.z;
+                    usePositiveZ
+                        ? bounds.max.z
+                        : bounds.min.z;
 
                 handleXOffset =
-                    transform.position.x - edgeX;
+                    transform.position.x -
+                    edgeX;
 
                 handleYOffset =
-                    transform.position.y - edgeY;
+                    transform.position.y -
+                    edgeY;
 
                 handleZOffset =
-                    transform.position.z - edgeZ;
+                    transform.position.z -
+                    edgeZ;
             }
         }
 
         if (handleRenderer != null)
         {
             originalVisualScale =
-                handleRenderer.transform.localScale;
+                handleRenderer
+                .transform
+                .localScale;
         }
     }
 
+
+    // -------------------------------------------------------
+    // DRAG DIRECTION
+    // -------------------------------------------------------
 
     void BuildDragDirection()
     {
@@ -250,13 +594,18 @@ public class ScaleHandle : MonoBehaviour
 
         if (direction == Vector3.zero)
         {
-            direction = Vector3.up;
+            direction =
+                Vector3.up;
         }
 
         dragDirection =
             direction.normalized;
     }
 
+
+    // -------------------------------------------------------
+    // RESIZE TARGET
+    // -------------------------------------------------------
 
     void ResizeTarget(float dragDistance)
     {
@@ -276,11 +625,9 @@ public class ScaleHandle : MonoBehaviour
                 t
             );
 
-    // IMPORTANT:
-    // Start from the object's CURRENT scale,
-    // so other handles' changes are preserved.
-    Vector3 newScale =
-        targetObject.localScale;
+        // Keep other handle changes
+        Vector3 newScale =
+            targetObject.localScale;
 
         if (scaleX)
         {
@@ -306,6 +653,8 @@ public class ScaleHandle : MonoBehaviour
         targetObject.localScale =
             newScale;
 
+
+        // Keep bottom fixed
         if (keepBottomFixed)
         {
             Bounds newBounds =
@@ -324,6 +673,10 @@ public class ScaleHandle : MonoBehaviour
     }
 
 
+    // -------------------------------------------------------
+    // HANDLE FOLLOW TARGET EDGE
+    // -------------------------------------------------------
+
     void UpdateHandlePosition()
     {
         if (!followTargetEdge ||
@@ -334,19 +687,19 @@ public class ScaleHandle : MonoBehaviour
             GetTargetBounds();
 
         float edgeX =
-            usePositiveX ?
-            bounds.max.x :
-            bounds.min.x;
+            usePositiveX
+                ? bounds.max.x
+                : bounds.min.x;
 
         float edgeY =
-            usePositiveY ?
-            bounds.max.y :
-            bounds.min.y;
+            usePositiveY
+                ? bounds.max.y
+                : bounds.min.y;
 
         float edgeZ =
-            usePositiveZ ?
-            bounds.max.z :
-            bounds.min.z;
+            usePositiveZ
+                ? bounds.max.z
+                : bounds.min.z;
 
         Vector3 newPosition =
             transform.position;
@@ -376,6 +729,10 @@ public class ScaleHandle : MonoBehaviour
             newPosition;
     }
 
+
+    // -------------------------------------------------------
+    // TARGET BOUNDS
+    // -------------------------------------------------------
 
     Bounds GetTargetBounds()
     {
@@ -407,12 +764,22 @@ public class ScaleHandle : MonoBehaviour
     }
 
 
+    // -------------------------------------------------------
+    // RESET
+    // -------------------------------------------------------
+
     public void ResetInteraction()
     {
         dragging = false;
-        hovering = false;
+        dragSource = DragSource.None;
+
+        mouseHovering = false;
+        xrHovering = false;
+
         hasDragged = false;
         firstDragActionTriggered = false;
+
+        previousXRTriggerPressed = false;
 
         if (targetObject != null)
         {
@@ -440,6 +807,10 @@ public class ScaleHandle : MonoBehaviour
     }
 
 
+    // -------------------------------------------------------
+    // NORMAL VISUAL
+    // -------------------------------------------------------
+
     void SetNormalVisual()
     {
         if (handleRenderer != null &&
@@ -454,7 +825,9 @@ public class ScaleHandle : MonoBehaviour
 
         if (handleRenderer != null)
         {
-            handleRenderer.transform.localScale =
+            handleRenderer
+                .transform
+                .localScale =
                 originalVisualScale;
         }
 
@@ -466,6 +839,10 @@ public class ScaleHandle : MonoBehaviour
         }
     }
 
+
+    // -------------------------------------------------------
+    // HOVER VISUAL
+    // -------------------------------------------------------
 
     void SetHoverVisual()
     {
@@ -481,7 +858,9 @@ public class ScaleHandle : MonoBehaviour
 
         if (handleRenderer != null)
         {
-            handleRenderer.transform.localScale =
+            handleRenderer
+                .transform
+                .localScale =
                 originalVisualScale;
         }
 
@@ -489,6 +868,10 @@ public class ScaleHandle : MonoBehaviour
             glowShell.SetActive(false);
     }
 
+
+    // -------------------------------------------------------
+    // GRABBED VISUAL
+    // -------------------------------------------------------
 
     void SetGrabbedVisual()
     {
@@ -504,7 +887,9 @@ public class ScaleHandle : MonoBehaviour
 
         if (handleRenderer != null)
         {
-            handleRenderer.transform.localScale =
+            handleRenderer
+                .transform
+                .localScale =
                 originalVisualScale *
                 grabbedScaleMultiplier;
         }
