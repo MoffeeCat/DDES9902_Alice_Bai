@@ -1,4 +1,5 @@
    
+
 using TMPro;
 using UnityEngine;
 
@@ -21,17 +22,10 @@ public sealed class ObjectsEstimateController : MonoBehaviour
     }
 
     [Header("Initial Estimate Sizes (cm)")]
-    [SerializeField] private BoxSize smallBox =
-        new BoxSize { width = 15, height = 15, depth = 15 };
-
-    [SerializeField] private BoxSize largeBox =
-        new BoxSize { width = 80, height = 80, depth = 80 };
-
-    [SerializeField] private CylinderSize smallCylinder =
-        new CylinderSize { diameter = 12, height = 20 };
-
-    [SerializeField] private CylinderSize largeCylinder =
-        new CylinderSize { diameter = 50, height = 70 };
+    [SerializeField] private BoxSize smallBox = new BoxSize { width = 15, height = 15, depth = 15 };
+    [SerializeField] private BoxSize largeBox = new BoxSize { width = 80, height = 80, depth = 80 };
+    [SerializeField] private CylinderSize smallCylinder = new CylinderSize { diameter = 12, height = 20 };
+    [SerializeField] private CylinderSize largeCylinder = new CylinderSize { diameter = 50, height = 70 };
 
     [SerializeField] private WebBoxResizeHandles webBoxHandles;
 
@@ -47,8 +41,8 @@ public sealed class ObjectsEstimateController : MonoBehaviour
 
         public void HideEstimateControls()
         {
-            lockButton.SetActive(false);
-            measurementDisplay.SetActive(false);
+            if (lockButton) lockButton.SetActive(false);
+            if (measurementDisplay) measurementDisplay.SetActive(false);
         }
     }
 
@@ -58,20 +52,15 @@ public sealed class ObjectsEstimateController : MonoBehaviour
     private MeshRenderer estimate;
     private Transform placementZone;
     private PulseGlow placementPulse;
-
     private MeshRenderer actual, transparentEstimate, transparentActual;
 
     public Vector3 LockedEstimateCm { get; private set; }
     private bool locked;
 
     private Vector3 EstimateCm =>
-        Vector3.Scale(
-            estimate.localBounds.size,
-            estimate.transform.localScale
-        ) * 100f;
+        Vector3.Scale(estimate.localBounds.size, estimate.transform.localScale) * 100f;
 
-    private bool IsBox =>
-        session.SelectedShape == ObjectsSession.Shape.Box;
+    private bool IsBox => session.SelectedShape == ObjectsSession.Shape.Box;
 
     private string DimensionOrder =>
         IsBox ? "Width × Depth × Height" : "Diameter × Height";
@@ -95,7 +84,7 @@ public sealed class ObjectsEstimateController : MonoBehaviour
     {
         if (!locked || actual) return;
 
-        // Align both objects on the same support plane.
+        // Both templates are centred on the same support plane.
         actual = ComparisonCopy("Actual", actualSolid);
 
         Vector3 mesh = actual.localBounds.size;
@@ -135,32 +124,19 @@ public sealed class ObjectsEstimateController : MonoBehaviour
             actual.transform.localScale;
 
         comparison.estimateObject = estimate.transform;
-
-        comparison.estimateTransparentObject =
-            transparentEstimate.transform;
-
-        comparison.actualObjects =
-            new[] { actual.gameObject };
-
-        comparison.actualTransparentObjects =
-            new[] { transparentActual.gameObject };
+        comparison.estimateTransparentObject = transparentEstimate.transform;
+        comparison.actualObjects = new[] { actual.gameObject };
+        comparison.actualTransparentObjects = new[] { transparentActual.gameObject };
 
         comparison.SelectOption(0);
         comparison.RevealSelected();
 
         ui.titleText.text = DimensionOrder + " (cm)";
-
-        ui.valueText.text =
-            "Estimate (gold)  " + Measurements(LockedEstimateCm);
-
-        ui.dimensionText.text =
-            "Actual (green)  " + Measurements(session.ActualCm);
+        ui.valueText.text = "Estimate (gold)  " + Measurements(LockedEstimateCm);
+        ui.dimensionText.text = "Actual (green)  " + Measurements(session.ActualCm);
     }
 
-    private MeshRenderer ComparisonCopy(
-        string label,
-        Material material
-    )
+    private MeshRenderer ComparisonCopy(string label, Material material)
     {
         MeshRenderer copy = Instantiate(
             estimate,
@@ -168,15 +144,11 @@ public sealed class ObjectsEstimateController : MonoBehaviour
             estimate.transform.rotation
         );
 
-        copy.name =
-            $"{label} - {session.SelectedCategory} {session.SelectedShape}";
-
+        copy.name = $"{label} - {session.SelectedCategory} {session.SelectedShape}";
         copy.sharedMaterial = material;
 
         foreach (Collider c in copy.GetComponentsInChildren<Collider>())
-        {
             c.enabled = false;
-        }
 
         return copy;
     }
@@ -205,25 +177,20 @@ public sealed class ObjectsEstimateController : MonoBehaviour
         model = null;
     }
 
+    // Keep session notification alive across controller disable/rebind.
     private void Awake()
     {
         smallUI.HideEstimateControls();
         largeUI.HideEstimateControls();
 
         if (session && webBoxHandles)
-        {
-            session.DimensionsConfirmed +=
-                webBoxHandles.BeginEstimateGuidance;
-        }
+            session.DimensionsConfirmed += webBoxHandles.BeginEstimateGuidance;
     }
 
     private void OnDestroy()
     {
         if (session && webBoxHandles)
-        {
-            session.DimensionsConfirmed -=
-                webBoxHandles.BeginEstimateGuidance;
-        }
+            session.DimensionsConfirmed -= webBoxHandles.BeginEstimateGuidance;
     }
 
     private void OnEnable()
@@ -260,12 +227,8 @@ public sealed class ObjectsEstimateController : MonoBehaviour
         if (estimate != null || !session.Confirmed)
             return;
 
-        bool box =
-            session.SelectedShape == ObjectsSession.Shape.Box;
-
-        MeshRenderer template =
-            box ? boxTemplate : cylinderTemplate;
-
+        bool box = session.SelectedShape == ObjectsSession.Shape.Box;
+        MeshRenderer template = box ? boxTemplate : cylinderTemplate;
         Transform anchor = session.DisplayAnchor;
 
         if (template == null || anchor == null)
@@ -277,9 +240,8 @@ public sealed class ObjectsEstimateController : MonoBehaviour
             return;
         }
 
-        // Find the floor or tabletop surface.
+        // The anchors mark the intended X/Z centre and contact height.
         const float probeMargin = 0.15f;
-
         Vector3 centre = anchor.position;
 
         if (!Physics.Raycast(
@@ -288,54 +250,39 @@ public sealed class ObjectsEstimateController : MonoBehaviour
             out RaycastHit surface,
             2f * probeMargin,
             Physics.DefaultRaycastLayers,
-            QueryTriggerInteraction.Ignore
-        ))
+            QueryTriggerInteraction.Ignore))
         {
             Debug.LogError(
-                $"No display surface within {probeMargin} m of {anchor.name}.",
+                $"No display surface within {probeMargin} m of {anchor.name}. Check its position and the surface collider.",
                 anchor
             );
             return;
         }
 
-        bool small =
-            session.SelectedCategory == ObjectsSession.Category.Small;
-
+        bool small = session.SelectedCategory == ObjectsSession.Category.Small;
         Vector3 sizeCm;
 
         if (box)
         {
             BoxSize size = small ? smallBox : largeBox;
-
-            sizeCm = new Vector3(
-                size.width,
-                size.height,
-                size.depth
-            );
+            sizeCm = new Vector3(size.width, size.height, size.depth);
         }
         else
         {
-            CylinderSize size =
-                small ? smallCylinder : largeCylinder;
-
-            sizeCm = new Vector3(
-                size.diameter,
-                size.height,
-                size.diameter
-            );
+            CylinderSize size = small ? smallCylinder : largeCylinder;
+            sizeCm = new Vector3(size.diameter, size.height, size.diameter);
         }
 
         Vector3 sizeMetres = sizeCm / 100f;
         Vector3 meshSize = template.localBounds.size;
 
-        estimate = Instantiate(
-            template,
-            surface.point,
-            anchor.rotation
-        );
+        // The Large Box is viewed along the anchor X axis, facing the window.
+        Quaternion rotation = anchor.rotation;
+        if (box && !small)
+            rotation *= Quaternion.Euler(0f, 90f, 0f);
 
-        estimate.name =
-            $"Estimate - {session.SelectedCategory} {session.SelectedShape}";
+        estimate = Instantiate(template, surface.point, rotation);
+        estimate.name = $"Estimate - {session.SelectedCategory} {session.SelectedShape}";
 
         estimate.transform.localScale = new Vector3(
             sizeMetres.x / meshSize.x,
@@ -346,22 +293,13 @@ public sealed class ObjectsEstimateController : MonoBehaviour
         estimate.transform.position +=
             Vector3.up * (surface.point.y - estimate.bounds.min.y);
 
-        // Create a new glowing placement guide.
-        CreatePlacementZone(
-            surface.point,
-            anchor.rotation,
-            small
-        );
+        CreatePlacementZone(surface.point, rotation, small);
 
         if (webBoxHandles != null)
         {
-            webBoxHandles.Bind(
-                estimate,
-                small,
-                cylinder: !box
-            );
+            webBoxHandles.Bind(estimate, small, cylinder: !box);
 
-            // Reset guidance for the new object.
+            // Reset guidance for this new object.
             webBoxHandles.BeginEstimateGuidance();
         }
 
@@ -372,41 +310,30 @@ public sealed class ObjectsEstimateController : MonoBehaviour
         ui.valueText.text = Measurements(session.ActualCm);
 
         ui.measurementDisplay.SetActive(true);
-        ui.lockButton.SetActive(true);
+
+        // NEW: Hide Lock Estimate until the first successful grab.
+        ui.lockButton.SetActive(false);
     }
 
-    private void CreatePlacementZone(
-        Vector3 contact,
-        Quaternion rotation,
-        bool small
-    )
+    private void CreatePlacementZone(Vector3 contact, Quaternion rotation, bool small)
     {
         Transform template = webBoxHandles
             ? webBoxHandles.PlacementGuideTemplate
             : null;
 
-        if (!template)
-            return;
+        if (!template) return;
 
-        placementZone =
-            new GameObject("A2 Placement Zone").transform;
+        placementZone = new GameObject("A2 Placement Zone").transform;
 
         placementZone.SetPositionAndRotation(
             contact + Vector3.up * (small ? 0.002f : 0.004f),
             rotation
         );
 
-        Transform guide = Instantiate(
-            template,
-            placementZone,
-            false
-        );
-
+        Transform guide = Instantiate(template, placementZone, false);
         guide.name = "GlowingGuide4Pot";
 
-        Mesh mesh =
-            estimate.GetComponent<MeshFilter>().sharedMesh;
-
+        Mesh mesh = estimate.GetComponent<MeshFilter>().sharedMesh;
         guide.GetComponent<MeshFilter>().sharedMesh = mesh;
 
         Vector3 unitScale = new Vector3(
@@ -417,12 +344,9 @@ public sealed class ObjectsEstimateController : MonoBehaviour
 
         guide.localRotation = Quaternion.identity;
         guide.localScale = unitScale;
-
-        guide.localPosition =
-            -Vector3.Scale(mesh.bounds.center, unitScale);
+        guide.localPosition = -Vector3.Scale(mesh.bounds.center, unitScale);
 
         placementPulse = guide.GetComponent<PulseGlow>();
-
         placementPulse.minScale = 1.35f;
         placementPulse.maxScale = 1.50f;
 
@@ -430,26 +354,29 @@ public sealed class ObjectsEstimateController : MonoBehaviour
             UnityEngine.Rendering.ShadowCastingMode.Off;
 
         UpdatePlacementFootprint();
-
         guide.gameObject.SetActive(true);
     }
 
-    // Updated: Completely hide the Glow after the first grab.
     private void LateUpdate()
     {
-        if (!placementZone ||
-            !placementZone.gameObject.activeSelf)
+        // NEW: Show Lock Estimate after the first successful grab.
+        // This check is independent of the placement Glow,
+        // because the Glow is hidden after the first grab.
+        if (ui != null &&
+            estimate != null &&
+            !locked &&
+            webBoxHandles != null &&
+            webBoxHandles.HasGrabbedHandle &&
+            !ui.lockButton.activeSelf)
         {
-            return;
+            ui.lockButton.SetActive(true);
         }
 
-        // The handle script sets HasGrabbedHandle to true
-        // after a successful mouse or Quest grab.
-        //
-        // Disable the whole placement zone rather than
-        // simply reducing the glow opacity.
-        if ((webBoxHandles &&
-             webBoxHandles.HasGrabbedHandle) || locked)
+        if (!placementZone || !placementZone.gameObject.activeSelf)
+            return;
+
+        // Hide the placement Glow after the first grab or Lock.
+        if ((webBoxHandles && webBoxHandles.HasGrabbedHandle) || locked)
         {
             placementZone.gameObject.SetActive(false);
             return;
@@ -463,16 +390,13 @@ public sealed class ObjectsEstimateController : MonoBehaviour
         Vector3 cm = EstimateCm;
 
         if (actual)
-        {
             cm = Vector3.Max(cm, session.ActualCm);
-        }
 
         float thickness =
             session.SelectedCategory == ObjectsSession.Category.Small
                 ? 0.001f
                 : 0.002f;
 
-        // Preserve the enlarged placement glow.
         const float footprintMultiplier = 2.5f;
 
         placementZone.localScale = new Vector3(
@@ -490,7 +414,6 @@ public sealed class ObjectsEstimateController : MonoBehaviour
         if (placementZone)
         {
             placementZone.gameObject.SetActive(false);
-
             Destroy(placementZone.gameObject);
             placementZone = null;
         }
@@ -502,12 +425,8 @@ public sealed class ObjectsEstimateController : MonoBehaviour
 
         if (comparison)
         {
-            comparison.actualObjects =
-                System.Array.Empty<GameObject>();
-
-            comparison.actualTransparentObjects =
-                System.Array.Empty<GameObject>();
-
+            comparison.actualObjects = System.Array.Empty<GameObject>();
+            comparison.actualTransparentObjects = System.Array.Empty<GameObject>();
             comparison.estimateObject =
                 comparison.estimateTransparentObject = null;
         }

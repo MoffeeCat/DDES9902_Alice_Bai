@@ -285,7 +285,13 @@ public sealed class WebBoxResizeHandles : MonoBehaviour
             return;
         }
 
-        widthHandle.position = frame.TransformPoint(sideCentre) + frame.right * clearance;
+        // Large Box: the corrected 90-degree spawn orientation makes local -X
+        // the player's right-hand side. Keep Cylinder positioning unchanged.
+        if (useLargeFrontLayout)
+            sideCentre.x = mesh.min.x;
+
+        widthHandle.position = frame.TransformPoint(sideCentre) +
+            (useLargeFrontLayout ? -frame.right : frame.right) * clearance;
         if (isCylinder)
         {
             frontCentre.y = mesh.max.y;
@@ -293,8 +299,14 @@ public sealed class WebBoxResizeHandles : MonoBehaviour
             return;
         }
         depthHandle.position = frame.TransformPoint(frontCentre) + frame.forward * clearance;
+        // Large Box: put the Height Handle at the upper-right (-X/+Z)
+        // corner, slightly above the top surface.
+        if (useLargeFrontLayout)
+            edge.x = mesh.min.x;
         edge.y = mesh.max.y;
-        heightHandle.position = frame.TransformPoint(edge) + (frame.right + frame.forward) * clearance + frame.up * 0.03f;
+        heightHandle.position = frame.TransformPoint(edge) +
+            ((useLargeFrontLayout ? -frame.right : frame.right) + frame.forward) * clearance +
+            frame.up * 0.03f;
     }
 
     private void UpdateVisuals(int hoverAxis)
@@ -470,8 +482,13 @@ public sealed class WebBoxResizeHandles : MonoBehaviour
         Vector3 localAxis = Vector3.zero;
         float side = layout[axis][axis] - (axis == 1 ? 0.5f : 0f);
         localAxis[axis] = side < 0f ? -1f : 1f;
+        // The Large Box Width Handle was moved to local -X. Use that
+        // outward direction for drag, without changing Depth or Height.
+        if (useLargeFrontLayout && axis == 0)
+            localAxis.x = -1f;
         Vector3 projected = Vector3.ProjectOnPlane(estimate.transform.TransformDirection(localAxis), normal);
         // A camera-facing depth axis has no stable screen projection. Drag up to enlarge it.
         dragDirection = projected.sqrMagnitude < 0.04f ? view.transform.up : projected.normalized;
     }
 }
+
